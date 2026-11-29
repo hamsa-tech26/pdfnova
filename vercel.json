@@ -84,7 +84,8 @@
       "fix/task286-stale-image-upload-race": false,
       "fix/task287-stale-pdf-selection-race": false,
       "test/task288-pdf-selection-reset-cancellation": false,
-      "fix/task289-abortable-pdf-file-read": false
+      "fix/task289-abortable-pdf-file-read": false,
+      "test/task290-abort-superseded-pdf-file-read": false
     }
   }
 }
