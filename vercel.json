@@ -87,7 +87,8 @@
       "fix/task289-abortable-pdf-file-read": false,
       "test/task290-abort-superseded-pdf-file-read": false,
       "test/task291-abort-pdf-read-on-unmount": false,
-      "test/task292-invalid-pdf-replacement-abort": false
+      "test/task292-invalid-pdf-replacement-abort": false,
+      "test/task293-repeated-pdf-replacement-aborts": false
     }
   }
 }
