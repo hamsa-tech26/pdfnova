@@ -77,7 +77,7 @@ async function chooseInvalidReplacement(page,input){
   expect(state.nativeSlowReadStarted).toBe(false);
   expect(state.abortCount).toBe(1);
   expect(state.invalidReadCount).toBe(0);
-  await expect(page.getByText("Please select a valid PDF file.",{exact:true})).toBeVisible();
+  await expect(page.locator("#main-content").getByText("Please select a valid PDF file.",{exact:true})).toBeVisible();
   return state;
 }
 
