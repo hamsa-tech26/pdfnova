@@ -1,4 +1,4 @@
-import { awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
+import { awaitPdfLoadingTask, awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
 
 export type RenderedPdfPage = {
   pageNumber: number;
@@ -124,9 +124,9 @@ export async function forEachRenderedPdfPage(
         fileBytes,
       ),
     });
+  const { value: pdf, dispose } = await awaitPdfLoadingTask(loadingTask, signal);
 
   try {
-    const pdf = await loadingTask.promise;
     if (signal) throwIfPdfOperationCancelled(signal);
     const pagesToRender =
       pageNumbers &&
@@ -259,7 +259,7 @@ export async function forEachRenderedPdfPage(
       }
     }
   } finally {
-    await loadingTask.destroy();
+    await dispose();
   }
 }
 
