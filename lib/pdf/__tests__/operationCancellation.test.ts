@@ -84,7 +84,7 @@ describe("cooperative PDF operation cancellation", () => {
     const operation = awaitPdfPageTask(pagePromise, controller.signal);
 
     controller.abort();
-    expect(destroy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(1));
     rejectPage(new Error("PDF.js page request cancelled by document destroy"));
     await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
     await loaded.dispose();
