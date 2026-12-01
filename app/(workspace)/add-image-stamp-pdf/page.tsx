@@ -89,6 +89,7 @@ export default function AddImageStampPdfPage() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const previewRequestRef = useRef(0);
+  const previewAbortControllerRef = useRef<AbortController | null>(null);
   const imageUploadRequestRef = useRef(0);
   const pdfSelectionRequestRef = useRef(0);
   const pdfSelectionAbortControllerRef = useRef<AbortController | null>(null);
@@ -97,6 +98,9 @@ export default function AddImageStampPdfPage() {
 
   useEffect(() => {
     return () => {
+      previewRequestRef.current += 1;
+      previewAbortControllerRef.current?.abort();
+      previewAbortControllerRef.current = null;
       pdfSelectionAbortControllerRef.current?.abort();
     };
   }, []);
@@ -138,6 +142,9 @@ export default function AddImageStampPdfPage() {
   }
 
   async function renderSelectedPreview(targetFile: File, pageNumber: number) {
+    previewAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortControllerRef.current = controller;
     const requestId = ++previewRequestRef.current;
     setIsRenderingPreview(true);
     try {
@@ -147,16 +154,18 @@ export default function AddImageStampPdfPage() {
         pageNumbers: [pageNumber],
         format: "jpeg",
         maxDimension: 2400,
+        signal: controller.signal,
       });
-      if (requestId !== previewRequestRef.current) return;
+      if (requestId !== previewRequestRef.current || controller.signal.aborted) return;
       if (!pages[0]) throw new Error("Unable to render this page.");
       setPreview(pages[0]);
     } catch (error) {
-      if (requestId !== previewRequestRef.current) return;
+      if (requestId !== previewRequestRef.current || controller.signal.aborted) return;
       console.error(error);
       setPreview(null);
       setErrorMessage("The selected page preview could not be created.");
     } finally {
+      if (previewAbortControllerRef.current === controller) previewAbortControllerRef.current = null;
       if (requestId === previewRequestRef.current) setIsRenderingPreview(false);
     }
   }
@@ -180,6 +189,8 @@ export default function AddImageStampPdfPage() {
     imageUploadRequestRef.current += 1;
     pdfSelectionAbortControllerRef.current?.abort();
     pdfSelectionAbortControllerRef.current = null;
+    previewAbortControllerRef.current?.abort();
+    previewAbortControllerRef.current = null;
     const requestId = ++pdfSelectionRequestRef.current;
     previewRequestRef.current += 1;
     setIsRenderingPreview(false);
@@ -251,6 +262,8 @@ export default function AddImageStampPdfPage() {
 
   function startAgain() {
     previewRequestRef.current += 1;
+    previewAbortControllerRef.current?.abort();
+    previewAbortControllerRef.current = null;
     pdfSelectionAbortControllerRef.current?.abort();
     pdfSelectionAbortControllerRef.current = null;
     pdfSelectionRequestRef.current += 1;
