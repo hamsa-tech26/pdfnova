@@ -91,7 +91,8 @@
       "test/task293-repeated-pdf-replacement-aborts": false,
       "test/task294-cancel-stale-pdf-preview-render": false,
       "test/task295-abort-pdfjs-document-loading": false,
-      "test/task296-render-cancellation-cleanup": false
+      "test/task296-render-cancellation-cleanup": false,
+      "test/task297-abort-pending-pdfjs-page-acquisition": false
     }
   }
 }

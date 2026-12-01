@@ -34,9 +34,10 @@ function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve()){
   const loadingTask={promise:Promise.resolve(pdf),destroy:vi.fn().mockResolvedValue(undefined)};
   mocks.getDocument.mockReturnValue(loadingTask);
   vi.stubGlobal("window",{setTimeout:(callback:()=>void)=>globalThis.setTimeout(callback,0)});
-  vi.stubGlobal("document",{createElement:vi.fn(()=>canvas)});
+  const createElement=vi.fn(()=>canvas);
+  vi.stubGlobal("document",{createElement});
   const file={arrayBuffer:vi.fn().mockResolvedValue(new ArrayBuffer(8))} as unknown as File;
-  return {canvas,renderTask,page,pdf,loadingTask,file};
+  return {canvas,createElement,renderTask,page,pdf,loadingTask,file};
 }
 
 afterEach(()=>{
@@ -102,4 +103,46 @@ describe("PDF.js render lifecycle cleanup",()=>{
     expect(env.canvas.height).toBe(0);
     expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1);
   });
+  it("destroys the loaded PDF.js task immediately when page acquisition is pending",async()=>{
+    const env=makeEnvironment();
+    const pending=deferred<typeof env.page>();
+    env.pdf.getPage.mockReturnValue(pending.promise);
+    const controller=new AbortController();
+    const onPage=vi.fn();
+    const operation=forEachRenderedPdfPage(env.file,{signal:controller.signal},onPage);
+
+    await vi.waitFor(()=>expect(env.pdf.getPage).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await vi.waitFor(()=>expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1));
+    pending.reject(new Error("PDF.js page request cancelled by document destroy"));
+
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1);
+    expect(env.renderTask.cancel).not.toHaveBeenCalled();
+    expect(env.page.render).not.toHaveBeenCalled();
+    expect(env.createElement).not.toHaveBeenCalled();
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("cleans a page that resolves after its PDF.js document is cancelled",async()=>{
+    const env=makeEnvironment();
+    const pending=deferred<typeof env.page>();
+    env.pdf.getPage.mockReturnValue(pending.promise);
+    const controller=new AbortController();
+    const onPage=vi.fn();
+    const operation=forEachRenderedPdfPage(env.file,{signal:controller.signal},onPage);
+
+    await vi.waitFor(()=>expect(env.pdf.getPage).toHaveBeenCalledTimes(1));
+    controller.abort();
+    await vi.waitFor(()=>expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1));
+    pending.resolve(env.page);
+
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1);
+    expect(env.page.cleanup).toHaveBeenCalledTimes(1);
+    expect(env.renderTask.cancel).not.toHaveBeenCalled();
+    expect(env.createElement).not.toHaveBeenCalled();
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
 });
