@@ -1,4 +1,4 @@
-import { awaitPdfLoadingTask, awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
+import { awaitPdfLoadingTask, awaitPdfPageTask, awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
 
 export type RenderedPdfPage = {
   pageNumber: number;
@@ -158,10 +158,7 @@ export async function forEachRenderedPdfPage(
         continue;
       }
 
-      const page =
-        await pdf.getPage(
-          pageNumber,
-        );
+      const page = await awaitPdfPageTask(pdf.getPage(pageNumber), signal);
 
       try {
         const baseViewport =
