@@ -1,3 +1,21 @@
+/** Normalize PDF.js page-acquisition failures caused by document-task cancellation. Clean up a page that resolves after cancellation. */
+export async function awaitPdfPageTask<T extends { cleanup: () => void }>(
+  pagePromise: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    const value = await pagePromise;
+    if (signal?.aborted) {
+      value.cleanup();
+      throw new PdfOperationCancelledError();
+    }
+    return value;
+  } catch (error) {
+    if (signal?.aborted) throw new PdfOperationCancelledError();
+    throw error;
+  }
+}
+
 export class PdfOperationCancelledError extends Error {
   constructor() {
     super("The PDF operation was cancelled.");
@@ -69,10 +87,8 @@ export async function awaitPdfLoadingTask<T>(
   try {
     const value = await loadingTask.promise;
     if (signal?.aborted) throw new PdfOperationCancelledError();
-    if (signal && abortHandler) {
-      signal.removeEventListener("abort", abortHandler);
-      abortHandler = null;
-    }
+    // Keep the abort handler attached through page acquisition and rendering.
+    // dispose() removes it on normal completion; an abort destroys the worker immediately.
     return { value, dispose };
   } catch (error) {
     await dispose().catch(() => undefined);
