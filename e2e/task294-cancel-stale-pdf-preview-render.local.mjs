@@ -31,8 +31,8 @@ async function assertBluePageThreePreview(page,alt){
     if(!context)throw new Error("Canvas context unavailable");
     context.drawImage(imageElement,0,0);
     return Array.from(context.getImageData(
-      Math.floor(canvas.width/2),
-      Math.floor(canvas.height/2),
+      Math.floor(canvas.width*0.1),
+      Math.floor(canvas.height*0.1),
       1,1
     ).data);
   },source);
