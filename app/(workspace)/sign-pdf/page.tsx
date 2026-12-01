@@ -234,6 +234,9 @@ export default function SignPdfPage() {
   const previewRequestRef =
     useRef(0);
 
+  const previewAbortControllerRef =
+    useRef<AbortController | null>(null);
+
   const signatureImageUploadRequestRef =
     useRef(0);
 
@@ -254,6 +257,9 @@ export default function SignPdfPage() {
 
   useEffect(() => {
     return () => {
+      previewRequestRef.current += 1;
+      previewAbortControllerRef.current?.abort();
+      previewAbortControllerRef.current = null;
       pdfSelectionAbortControllerRef.current?.abort();
     };
   }, []);
@@ -349,6 +355,9 @@ export default function SignPdfPage() {
     targetFile: File,
     pageNumber: number,
   ) {
+    previewAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortControllerRef.current = controller;
     const requestId =
       ++previewRequestRef.current;
 
@@ -371,12 +380,14 @@ export default function SignPdfPage() {
             format: "jpeg",
             maxDimension:
               2400,
+            signal: controller.signal,
           },
         );
 
       if (
         requestId !==
-        previewRequestRef.current
+          previewRequestRef.current ||
+        controller.signal.aborted
       ) {
         return;
       }
@@ -394,7 +405,8 @@ export default function SignPdfPage() {
     } catch (error) {
       if (
         requestId !==
-        previewRequestRef.current
+          previewRequestRef.current ||
+        controller.signal.aborted
       ) {
         return;
       }
@@ -405,6 +417,9 @@ export default function SignPdfPage() {
         "The selected page preview could not be created. The PDF may be damaged or unsupported.",
       );
     } finally {
+      if (previewAbortControllerRef.current === controller) {
+        previewAbortControllerRef.current = null;
+      }
       if (
         requestId ===
         previewRequestRef.current
@@ -456,6 +471,8 @@ export default function SignPdfPage() {
     signatureImageUploadRequestRef.current += 1;
     pdfSelectionAbortControllerRef.current?.abort();
     pdfSelectionAbortControllerRef.current = null;
+    previewAbortControllerRef.current?.abort();
+    previewAbortControllerRef.current = null;
     const requestId = ++pdfSelectionRequestRef.current;
     previewRequestRef.current += 1;
     setIsRenderingPreview(false);
@@ -543,6 +560,8 @@ export default function SignPdfPage() {
 
   function startAgain() {
     previewRequestRef.current += 1;
+    previewAbortControllerRef.current?.abort();
+    previewAbortControllerRef.current = null;
     pdfSelectionAbortControllerRef.current?.abort();
     pdfSelectionAbortControllerRef.current = null;
     pdfSelectionRequestRef.current += 1;
