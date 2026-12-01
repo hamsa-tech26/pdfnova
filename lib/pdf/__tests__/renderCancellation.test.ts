@@ -66,8 +66,8 @@ describe("PDF.js render lifecycle cleanup",()=>{
   });
 
   it("destroys a pending PDF.js loading task before any page is requested",async()=>{
-    const pending=deferred<typeof env.pdf>();
     const env=makeEnvironment();
+    const pending=deferred<typeof env.pdf>();
     env.loadingTask.promise=pending.promise;
     env.loadingTask.destroy.mockImplementation(()=>{
       pending.reject(new Error("PDF.js document loading cancelled"));
