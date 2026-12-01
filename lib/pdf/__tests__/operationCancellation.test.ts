@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { awaitPdfRenderTask, PdfOperationCancelledError, throwIfPdfOperationCancelled } from "../operationCancellation";
+import { awaitPdfLoadingTask, awaitPdfRenderTask, PdfOperationCancelledError, throwIfPdfOperationCancelled } from "../operationCancellation";
 
 describe("cooperative PDF operation cancellation", () => {
   it("does not stop active work before an abort request", () => {
@@ -40,5 +40,39 @@ describe("cooperative PDF operation cancellation", () => {
     const cancel = vi.fn();
     await expect(awaitPdfRenderTask({ promise: Promise.reject(new Error("renderer failed")), cancel })).rejects.toThrow("renderer failed");
     expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("destroys a pending PDF.js loading task immediately when aborted", async () => {
+    const controller = new AbortController();
+    let rejectLoad!: (reason?: unknown) => void;
+    const promise = new Promise<string>((_resolve, reject) => { rejectLoad = reject; });
+    const destroy = vi.fn(() => {
+      rejectLoad(new Error("PDF.js loading cancelled"));
+      return Promise.resolve();
+    });
+    const operation = awaitPdfLoadingTask({ promise, destroy }, controller.signal);
+
+    controller.abort();
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a loaded PDF.js task alive until render cleanup and disposes it once", async () => {
+    const controller = new AbortController();
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const loaded = await awaitPdfLoadingTask({ promise: Promise.resolve("loaded-pdf"), destroy }, controller.signal);
+
+    expect(loaded.value).toBe("loaded-pdf");
+    expect(destroy).not.toHaveBeenCalled();
+    await loaded.dispose();
+    controller.abort();
+    await loaded.dispose();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("disposes a PDF.js loading task after a genuine load failure", async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    await expect(awaitPdfLoadingTask({ promise: Promise.reject(new Error("PDF load failed")), destroy })).rejects.toThrow("PDF load failed");
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });
