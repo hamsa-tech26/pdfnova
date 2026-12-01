@@ -1,4 +1,4 @@
-import { throwIfPdfOperationCancelled } from "./operationCancellation";
+import { awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
 
 export type RenderedPdfPage = {
   pageNumber: number;
@@ -214,17 +214,20 @@ export async function forEachRenderedPdfPage(
           );
 
         try {
-          await page.render({
-            canvas,
-            canvasContext:
-              context,
-            viewport,
-            background:
-              format ===
-              "jpeg"
-                ? "#FFFFFF"
-                : undefined,
-          }).promise;
+          await awaitPdfRenderTask(
+            page.render({
+              canvas,
+              canvasContext:
+                context,
+              viewport,
+              background:
+                format ===
+                "jpeg"
+                  ? "#FFFFFF"
+                  : undefined,
+            }),
+            signal,
+          );
 
           const dataUrl =
             format === "png"
