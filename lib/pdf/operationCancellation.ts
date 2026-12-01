@@ -38,3 +38,45 @@ export async function awaitPdfRenderTask<T>(
     signal?.removeEventListener("abort", cancel);
   }
 }
+
+/** Abort a pending PDF.js document load and keep destruction idempotent. */
+export async function awaitPdfLoadingTask<T>(
+  loadingTask: { promise: Promise<T>; destroy: () => Promise<void> },
+  signal?: AbortSignal,
+): Promise<{ value: T; dispose: () => Promise<void> }> {
+  let destroyPromise: Promise<void> | null = null;
+  let abortHandler: (() => void) | null = null;
+
+  const dispose = (): Promise<void> => {
+    if (signal && abortHandler) {
+      signal.removeEventListener("abort", abortHandler);
+      abortHandler = null;
+    }
+    if (!destroyPromise) {
+      destroyPromise = Promise.resolve().then(() => loadingTask.destroy());
+    }
+    return destroyPromise;
+  };
+
+  if (signal) {
+    abortHandler = () => {
+      void dispose().catch(() => undefined);
+    };
+    signal.addEventListener("abort", abortHandler, { once: true });
+    if (signal.aborted) abortHandler();
+  }
+
+  try {
+    const value = await loadingTask.promise;
+    if (signal?.aborted) throw new PdfOperationCancelledError();
+    if (signal && abortHandler) {
+      signal.removeEventListener("abort", abortHandler);
+      abortHandler = null;
+    }
+    return { value, dispose };
+  } catch (error) {
+    await dispose().catch(() => undefined);
+    if (signal?.aborted) throw new PdfOperationCancelledError();
+    throw error;
+  }
+}
