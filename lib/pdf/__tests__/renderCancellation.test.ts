@@ -10,14 +10,14 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs",()=>({
 
 import {forEachRenderedPdfPage} from "../render";
 
-function deferred(){
-  let resolve;
-  let reject;
-  const promise=new Promise((res,rej)=>{resolve=res;reject=rej;});
+function deferred<T=unknown>(){
+  let resolve!:(value:T|PromiseLike<T>)=>void;
+  let reject!:(reason?:unknown)=>void;
+  const promise=new Promise<T>((res,rej)=>{resolve=res;reject=rej;});
   return {promise,resolve,reject};
 }
 
-function makeEnvironment(renderPromise=Promise.resolve(undefined)){
+function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve()){
   const canvas={
     width:0,
     height:0,
@@ -33,9 +33,9 @@ function makeEnvironment(renderPromise=Promise.resolve(undefined)){
   const pdf={numPages:1,getPage:vi.fn().mockResolvedValue(page)};
   const loadingTask={promise:Promise.resolve(pdf),destroy:vi.fn().mockResolvedValue(undefined)};
   mocks.getDocument.mockReturnValue(loadingTask);
-  vi.stubGlobal("window",{setTimeout:(callback)=>globalThis.setTimeout(callback,0)});
+  vi.stubGlobal("window",{setTimeout:(callback:()=>void)=>globalThis.setTimeout(callback,0)});
   vi.stubGlobal("document",{createElement:vi.fn(()=>canvas)});
-  const file={arrayBuffer:vi.fn().mockResolvedValue(new ArrayBuffer(8))};
+  const file={arrayBuffer:vi.fn().mockResolvedValue(new ArrayBuffer(8))} as unknown as File;
   return {canvas,renderTask,page,pdf,loadingTask,file};
 }
 
@@ -46,7 +46,7 @@ afterEach(()=>{
 
 describe("PDF.js render lifecycle cleanup",()=>{
   it("cancels an active page render and releases its canvas, page and loading task",async()=>{
-    const pending=deferred();
+    const pending=deferred<void>();
     const env=makeEnvironment(pending.promise);
     env.renderTask.cancel.mockImplementation(()=>pending.reject(new Error("PDF.js render cancelled")));
     const controller=new AbortController();
@@ -66,7 +66,7 @@ describe("PDF.js render lifecycle cleanup",()=>{
   });
 
   it("destroys a pending PDF.js loading task before any page is requested",async()=>{
-    const pending=deferred();
+    const pending=deferred<any>();
     const env=makeEnvironment();
     env.loadingTask.promise=pending.promise;
     env.loadingTask.destroy.mockImplementation(()=>{
