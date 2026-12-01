@@ -66,7 +66,7 @@ describe("PDF.js render lifecycle cleanup",()=>{
   });
 
   it("destroys a pending PDF.js loading task before any page is requested",async()=>{
-    const pending=deferred<any>();
+    const pending=deferred<typeof env.pdf>();
     const env=makeEnvironment();
     env.loadingTask.promise=pending.promise;
     env.loadingTask.destroy.mockImplementation(()=>{
