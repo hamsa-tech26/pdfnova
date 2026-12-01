@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { awaitPdfLoadingTask, awaitPdfRenderTask, PdfOperationCancelledError, throwIfPdfOperationCancelled } from "../operationCancellation";
+import { awaitPdfLoadingTask, awaitPdfPageTask, awaitPdfRenderTask, PdfOperationCancelledError, throwIfPdfOperationCancelled } from "../operationCancellation";
 
 describe("cooperative PDF operation cancellation", () => {
   it("does not stop active work before an abort request", () => {
@@ -74,5 +74,38 @@ describe("cooperative PDF operation cancellation", () => {
     const destroy = vi.fn().mockResolvedValue(undefined);
     await expect(awaitPdfLoadingTask({ promise: Promise.reject(new Error("PDF load failed")), destroy })).rejects.toThrow("PDF load failed");
     expect(destroy).toHaveBeenCalledTimes(1);
+  }); 
+  it("destroys a loaded PDF.js task immediately while page acquisition is pending", async () => {
+    const controller = new AbortController();
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const loaded = await awaitPdfLoadingTask({ promise: Promise.resolve("loaded-pdf"), destroy }, controller.signal);
+    let rejectPage!: (reason?: unknown) => void;
+    const pagePromise = new Promise<{ cleanup: () => void }>((_resolve, reject) => { rejectPage = reject; });
+    const operation = awaitPdfPageTask(pagePromise, controller.signal);
+
+    controller.abort();
+    expect(destroy).toHaveBeenCalledTimes(1);
+    rejectPage(new Error("PDF.js page request cancelled by document destroy"));
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    await loaded.dispose();
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
+
+  it("cleans a page that resolves after cancellation", async () => {
+    const controller = new AbortController();
+    const cleanup = vi.fn();
+    let resolvePage!: (value: { cleanup: () => void }) => void;
+    const pagePromise = new Promise<{ cleanup: () => void }>((resolve) => { resolvePage = resolve; });
+    const operation = awaitPdfPageTask(pagePromise, controller.signal);
+
+    controller.abort();
+    resolvePage({ cleanup });
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a genuine PDF.js page acquisition failure without cancellation", async () => {
+    await expect(awaitPdfPageTask(Promise.reject(new Error("PDF page acquisition failed")))).rejects.toThrow("PDF page acquisition failed");
+  });
+
 });
