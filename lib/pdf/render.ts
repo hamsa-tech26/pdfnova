@@ -247,6 +247,7 @@ export async function forEachRenderedPdfPage(
             scale:
               effectiveScale,
           });
+          if (signal) throwIfPdfOperationCancelled(signal);
         } finally {
           canvas.width = 0;
           canvas.height = 0;

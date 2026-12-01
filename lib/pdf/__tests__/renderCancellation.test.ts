@@ -17,7 +17,7 @@ function deferred<T=unknown>(){
   return {promise,resolve,reject};
 }
 
-function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve()){
+function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve(),numPages=1){
   const canvas={
     width:0,
     height:0,
@@ -30,7 +30,7 @@ function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve()){
     render:vi.fn(()=>renderTask),
     cleanup:vi.fn()
   };
-  const pdf={numPages:1,getPage:vi.fn().mockResolvedValue(page)};
+  const pdf={numPages,getPage:vi.fn().mockResolvedValue(page)};
   const loadingTask={promise:Promise.resolve(pdf),destroy:vi.fn().mockResolvedValue(undefined)};
   mocks.getDocument.mockReturnValue(loadingTask);
   vi.stubGlobal("window",{setTimeout:(callback:()=>void)=>globalThis.setTimeout(callback,0)});
@@ -143,6 +143,30 @@ describe("PDF.js render lifecycle cleanup",()=>{
     expect(env.renderTask.cancel).not.toHaveBeenCalled();
     expect(env.createElement).not.toHaveBeenCalled();
     expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("reports cancellation after a pending page callback and does not start the next page",async()=>{
+    const env=makeEnvironment(Promise.resolve(),2);
+    const controller=new AbortController();
+    const callbackStarted=deferred<void>();
+    const callbackPending=deferred<void>();
+    const onPage=vi.fn(async()=>{
+      callbackStarted.resolve();
+      await callbackPending.promise;
+    });
+    const operation=forEachRenderedPdfPage(env.file,{signal:controller.signal,pageNumbers:[1,2]},onPage);
+
+    await callbackStarted.promise;
+    controller.abort();
+    callbackPending.resolve();
+
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(onPage).toHaveBeenCalledTimes(1);
+    expect(env.pdf.getPage).toHaveBeenCalledTimes(1);
+    expect(env.page.cleanup).toHaveBeenCalledTimes(1);
+    expect(env.canvas.width).toBe(0);
+    expect(env.canvas.height).toBe(0);
+    await vi.waitFor(()=>expect(env.loadingTask.destroy).toHaveBeenCalledTimes(1));
   });
 
 });
