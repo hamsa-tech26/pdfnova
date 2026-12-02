@@ -17,6 +17,33 @@ function deferred<T=unknown>(){
   return {promise,resolve,reject};
 }
 
+class ImmediateFileReader {
+  static last: ImmediateFileReader | null = null;
+  result: string | ArrayBuffer | null = null;
+  error: DOMException | null = null;
+  readyState = 0;
+  abortCalls = 0;
+  onload: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
+  onabort: ((event: ProgressEvent<FileReader>) => void) | null = null;
+
+  readAsArrayBuffer() {
+    ImmediateFileReader.last = this;
+    this.readyState = 1;
+    this.result = new ArrayBuffer(8);
+    queueMicrotask(() => {
+      this.readyState = 2;
+      this.onload?.({} as ProgressEvent<FileReader>);
+    });
+  }
+
+  abort() {
+    this.abortCalls += 1;
+    this.readyState = 2;
+    this.onabort?.({} as ProgressEvent<FileReader>);
+  }
+}
+
 function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve(),numPages=1){
   const canvas={
     width:0,
@@ -34,6 +61,7 @@ function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve(),numPag
   const loadingTask={promise:Promise.resolve(pdf),destroy:vi.fn().mockResolvedValue(undefined)};
   mocks.getDocument.mockReturnValue(loadingTask);
   vi.stubGlobal("window",{setTimeout:(callback:()=>void)=>globalThis.setTimeout(callback,0)});
+  vi.stubGlobal("FileReader",ImmediateFileReader);
   const createElement=vi.fn(()=>canvas);
   vi.stubGlobal("document",{createElement});
   const file={arrayBuffer:vi.fn().mockResolvedValue(new ArrayBuffer(8))} as unknown as File;
@@ -43,6 +71,7 @@ function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve(),numPag
 afterEach(()=>{
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  ImmediateFileReader.last = null;
 });
 
 describe("PDF.js render lifecycle cleanup",()=>{
@@ -142,6 +171,29 @@ describe("PDF.js render lifecycle cleanup",()=>{
     expect(env.page.cleanup).toHaveBeenCalledTimes(1);
     expect(env.renderTask.cancel).not.toHaveBeenCalled();
     expect(env.createElement).not.toHaveBeenCalled();
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("aborts the underlying file read before creating a PDF.js worker",async()=>{
+    const env=makeEnvironment();
+    class PendingFileReader extends ImmediateFileReader {
+      override readAsArrayBuffer() {
+        ImmediateFileReader.last = this;
+        this.readyState = 1;
+      }
+    }
+    vi.stubGlobal("FileReader",PendingFileReader);
+    const controller=new AbortController();
+    const onPage=vi.fn();
+    const operation=forEachRenderedPdfPage(env.file,{signal:controller.signal},onPage);
+
+    await vi.waitFor(()=>expect(ImmediateFileReader.last).not.toBeNull());
+    controller.abort();
+
+    await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
+    expect(ImmediateFileReader.last?.abortCalls).toBe(1);
+    expect(mocks.getDocument).not.toHaveBeenCalled();
+    expect(env.page.render).not.toHaveBeenCalled();
     expect(onPage).not.toHaveBeenCalled();
   });
 

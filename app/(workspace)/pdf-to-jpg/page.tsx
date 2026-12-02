@@ -24,7 +24,7 @@ import {
   LoaderCircle,
   ShieldCheck,
 } from "lucide-react";
-import { ChangeEvent, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 export default function PdfToJpgPage() {
@@ -37,6 +37,8 @@ export default function PdfToJpgPage() {
   const [isPreviewing, setIsPreviewing] = useState(false);
   const operationRef = useRef(false);
   const zipControllerRef = useRef<AbortController | null>(null);
+  const loadControllerRef = useRef<AbortController | null>(null);
+  const previewControllerRef = useRef<AbortController | null>(null);
   const [zipProgress, setZipProgress] = useState(0);
   const [zipTotal, setZipTotal] = useState(0);
   const [zipPhase, setZipPhase] = useState<"rendering" | "packaging">("rendering");
@@ -45,6 +47,15 @@ export default function PdfToJpgPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreatingZip, setIsCreatingZip] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    return () => {
+      loadControllerRef.current?.abort();
+      loadControllerRef.current = null;
+      previewControllerRef.current?.abort();
+      previewControllerRef.current = null;
+    };
+  }, []);
 
   async function handleFileSelection(
     event: ChangeEvent<HTMLInputElement>,
@@ -72,6 +83,9 @@ export default function PdfToJpgPage() {
       return;
     }
 
+    const controller = new AbortController();
+    loadControllerRef.current?.abort();
+    loadControllerRef.current = controller;
     setFile(selectedFile);
     setErrorMessage("");
     setPages([]);
@@ -81,7 +95,8 @@ export default function PdfToJpgPage() {
     setIsLoading(true);
 
     try {
-      const count = await countPdfPages(selectedFile);
+      const count = await countPdfPages(selectedFile, controller.signal);
+      throwIfPdfOperationCancelled(controller.signal);
       const firstPages = pdfPreviewPageNumbers(1, count);
       const renderedPages = await renderPdfPages(
         selectedFile,
@@ -91,14 +106,17 @@ export default function PdfToJpgPage() {
           quality: 0.84,
           format: "jpeg",
           maxDimension: 1800,
+          signal: controller.signal,
         },
       );
+      throwIfPdfOperationCancelled(controller.signal);
       setPageCount(count);
       setPages(renderedPages);
       toast.success(
         `PDF ready: ${count} pages. Showing ${renderedPages.length} preview thumbnails.`,
       );
     } catch (error) {
+      if (controller.signal.aborted || error instanceof PdfOperationCancelledError || (error instanceof Error && error.name === "AbortError")) return;
       console.error(error);
       setFile(null);
 
@@ -106,8 +124,11 @@ export default function PdfToJpgPage() {
       setErrorMessage(message);
       toast.error(message);
     } finally {
-      operationRef.current = false;
-      setIsLoading(false);
+      if (loadControllerRef.current === controller) {
+        loadControllerRef.current = null;
+        operationRef.current = false;
+        setIsLoading(false);
+      }
       event.target.value = "";
     }
   }
@@ -117,6 +138,9 @@ export default function PdfToJpgPage() {
     const pageNumbers = pdfPreviewPageNumbers(start, pageCount);
     if (!pageNumbers.length) return;
     operationRef.current = true;
+    const controller = new AbortController();
+    previewControllerRef.current?.abort();
+    previewControllerRef.current = controller;
     setIsPreviewing(true);
     try {
       const newPages = await renderPdfPages(file, {
@@ -125,15 +149,21 @@ export default function PdfToJpgPage() {
         quality: 0.84,
         format: "jpeg",
         maxDimension: 1800,
+        signal: controller.signal,
       });
+      throwIfPdfOperationCancelled(controller.signal);
       setPages(newPages);
       setPreviewStart(start);
     } catch (error) {
+      if (controller.signal.aborted || error instanceof PdfOperationCancelledError || (error instanceof Error && error.name === "AbortError")) return;
       console.error(error);
       setErrorMessage("Unable to preview this page range. The original PDF remains available.");
     } finally {
-      operationRef.current = false;
-      setIsPreviewing(false);
+      if (previewControllerRef.current === controller) {
+        previewControllerRef.current = null;
+        operationRef.current = false;
+        setIsPreviewing(false);
+      }
     }
   }
 
