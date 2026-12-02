@@ -1,4 +1,5 @@
 import { awaitPdfLoadingTask, awaitPdfPageTask, awaitPdfRenderTask, throwIfPdfOperationCancelled } from "./operationCancellation";
+import { readFileAsArrayBuffer } from "./readFileAsArrayBuffer";
 
 export type RenderedPdfPage = {
   pageNumber: number;
@@ -114,8 +115,9 @@ export async function forEachRenderedPdfPage(
 
   if (signal) throwIfPdfOperationCancelled(signal);
 
-  const fileBytes =
-    await file.arrayBuffer();
+  const fileBytes = signal
+    ? await readFileAsArrayBuffer(file, signal)
+    : await file.arrayBuffer();
 
   if (signal) throwIfPdfOperationCancelled(signal);
   const loadingTask =
@@ -285,19 +287,26 @@ export async function renderPdfPages(
  * Read only the document's page count without retaining page thumbnails.
  * PDF.js loading tasks and worker references must be disposed each time.
  */
-export async function countPdfPages(file: File): Promise<number> {
+export async function countPdfPages(file: File, signal?: AbortSignal): Promise<number> {
   if (typeof window === "undefined") throw new Error("PDF page count is only available in the browser.");
+  if (signal) throwIfPdfOperationCancelled(signal);
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  if (signal) throwIfPdfOperationCancelled(signal);
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/legacy/build/pdf.worker.min.mjs",
     import.meta.url,
   ).toString();
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const fileBytes = signal
+    ? await readFileAsArrayBuffer(file, signal)
+    : await file.arrayBuffer();
+  if (signal) throwIfPdfOperationCancelled(signal);
+  const task = pdfjs.getDocument({ data: new Uint8Array(fileBytes) });
+  const { value: pdf, dispose } = await awaitPdfLoadingTask(task, signal);
   try {
-    const pdf = await task.promise;
+    if (signal) throwIfPdfOperationCancelled(signal);
     return pdf.numPages;
   } finally {
-    await task.destroy();
+    await dispose();
   }
 }
 
