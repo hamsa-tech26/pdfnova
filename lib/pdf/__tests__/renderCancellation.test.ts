@@ -71,6 +71,7 @@ function makeEnvironment(renderPromise:Promise<unknown>=Promise.resolve(),numPag
 afterEach(()=>{
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  ImmediateFileReader.last = null;
 });
 
 describe("PDF.js render lifecycle cleanup",()=>{
@@ -177,21 +178,20 @@ describe("PDF.js render lifecycle cleanup",()=>{
     const env=makeEnvironment();
     class PendingFileReader extends ImmediateFileReader {
       override readAsArrayBuffer() {
-        PendingFileReader.last = this;
+        ImmediateFileReader.last = this;
         this.readyState = 1;
       }
-      static last: PendingFileReader | null = null;
     }
     vi.stubGlobal("FileReader",PendingFileReader);
     const controller=new AbortController();
     const onPage=vi.fn();
     const operation=forEachRenderedPdfPage(env.file,{signal:controller.signal},onPage);
 
-    await vi.waitFor(()=>expect(PendingFileReader.last).not.toBeNull());
+    await vi.waitFor(()=>expect(ImmediateFileReader.last).not.toBeNull());
     controller.abort();
 
     await expect(operation).rejects.toBeInstanceOf(PdfOperationCancelledError);
-    expect(PendingFileReader.last?.abortCalls).toBe(1);
+    expect(ImmediateFileReader.last?.abortCalls).toBe(1);
     expect(mocks.getDocument).not.toHaveBeenCalled();
     expect(env.page.render).not.toHaveBeenCalled();
     expect(onPage).not.toHaveBeenCalled();
