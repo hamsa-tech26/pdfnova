@@ -24,7 +24,7 @@ test("PDF-to-JPG aborts ZIP rendering on unmount without starting a partial down
     mimeType: "application/pdf",
     buffer: await createSyntheticPdf(),
   });
-  await expect(page.getByText(/PDF ready:/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /PDF Pages/ })).toBeVisible();
 
   await page.evaluate(() => {
     const state = { readStarted: 0, abortCalls: 0 };
