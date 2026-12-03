@@ -51,7 +51,7 @@ test("PDF-to-JPG aborts ZIP rendering on unmount without starting a partial down
   await page.getByRole("button", { name: "Download All as ZIP" }).click();
   await expect.poll(() => page.evaluate(() => window.__task300.readStarted)).toBe(1);
   await page.getByRole("link", { name: "Back to Dashboard" }).click();
-  await expect(page).toHaveURL(/\\/dashboard/);
+  await expect(page).toHaveURL(/\/dashboard/);
   await expect.poll(() => page.evaluate(() => window.__task300.abortCalls)).toBe(1);
   expect(downloads).toEqual([]);
   expect(writes).toEqual([]);
