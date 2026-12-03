@@ -1,0 +1,58 @@
+name: Task 300 PDF-to-JPG ZIP Unmount Cancellation
+
+on:
+  push:
+    branches: [fix/task300-pdf-to-jpg-zip-unmount-cancellation]
+    paths:
+      - "app/(workspace)/pdf-to-jpg/page.tsx"
+      - "e2e/task300-pdf-to-jpg-zip-cancellation.local.mjs"
+      - "playwright.task300-pdf-to-jpg-zip-cancellation.config.mjs"
+      - ".github/workflows/task300-pdf-to-jpg-zip-cancellation.yml"
+      - "vercel.json"
+  pull_request:
+    branches: [fix/task299-pdf-to-jpg-load-preview-cancellation]
+    paths:
+      - "app/(workspace)/pdf-to-jpg/page.tsx"
+      - "e2e/task300-pdf-to-jpg-zip-cancellation.local.mjs"
+      - "playwright.task300-pdf-to-jpg-zip-cancellation.config.mjs"
+      - ".github/workflows/task300-pdf-to-jpg-zip-cancellation.yml"
+      - "vercel.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task300-pdf-to-jpg-zip-cancellation-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save @playwright/test@1.56.1
+      - run: npx vitest run lib/pdf/__tests__/operationCancellation.test.ts lib/pdf/__tests__/renderCancellation.test.ts
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Verify ZIP rendering cancellation on unmount
+        run: npx playwright test --config=playwright.task300-pdf-to-jpg-zip-cancellation.config.mjs
+        env:
+          TASK300_BROWSER: ${{ matrix.browser }}
+          NEXT_TELEMETRY_DISABLED: 1
