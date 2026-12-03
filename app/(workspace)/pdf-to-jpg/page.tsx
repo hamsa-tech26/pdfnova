@@ -54,6 +54,8 @@ export default function PdfToJpgPage() {
       loadControllerRef.current = null;
       previewControllerRef.current?.abort();
       previewControllerRef.current = null;
+      zipControllerRef.current?.abort();
+      zipControllerRef.current = null;
     };
   }, []);
 
