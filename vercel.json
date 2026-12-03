@@ -94,7 +94,8 @@
       "test/task296-render-cancellation-cleanup": false,
       "test/task297-abort-pending-pdfjs-page-acquisition": false,
       "test/task298-abort-during-page-callback": false,
-      "fix/task299-pdf-to-jpg-load-preview-cancellation": false
+      "fix/task299-pdf-to-jpg-load-preview-cancellation": false,
+      "fix/task300-pdf-to-jpg-zip-unmount-cancellation": false
     }
   }
 }
