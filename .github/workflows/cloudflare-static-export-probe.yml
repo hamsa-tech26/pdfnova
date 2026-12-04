@@ -26,38 +26,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Enable static export in the ephemeral CI checkout only
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const path = 'next.config.ts';
-          const source = fs.readFileSync(path, 'utf8');
-          const marker = 'const nextConfig: NextConfig = {';
-          if (!source.includes(marker)) {
-            throw new Error('Expected Next.js config object was not found; probe cannot safely patch it.');
-          }
-          if (source.includes('output: "export"')) {
-            throw new Error('Static export is already configured; refusing to alter the probe target.');
-          }
-          fs.writeFileSync(path, source.replace(marker, marker + String.fromCharCode(10) + '  output: "export",'));
-          for (const metadataPath of ['app/apple-icon.tsx', 'app/opengraph-image.tsx', 'app/manifest.ts', 'app/robots.ts', 'app/sitemap.ts']) {
-            if (!fs.existsSync(metadataPath)) continue;
-            const metadataSource = fs.readFileSync(metadataPath, 'utf8');
-            if (!metadataSource.includes('export const dynamic = "force-static"')) {
-              fs.appendFileSync(metadataPath, '\nexport const dynamic = "force-static";\n');
-            }
-          }
-          NODE
-      - name: Build the full application as a static export
-        run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: 1
-      - name: Stage Cloudflare Pages response headers in the export only
-        run: |
-          mkdir -p out
-          cp hosting/cloudflare/_headers out/_headers
-          grep -Fq "X-Content-Type-Options: nosniff" out/_headers
-          grep -Fq "Content-Security-Policy:" out/_headers
+      - name: Build and verify the reusable Cloudflare Pages static export
+        run: npm run build:cloudflare:static
       - name: Verify representative routes and browser PDF assets
         run: |
           node <<'NODE'
