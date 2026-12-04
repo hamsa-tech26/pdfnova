@@ -37,6 +37,7 @@ export default function PdfToJpgPage() {
   const [isPreviewing, setIsPreviewing] = useState(false);
   const operationRef = useRef(false);
   const zipControllerRef = useRef<AbortController | null>(null);
+  const downloadControllerRef = useRef<AbortController | null>(null);
   const loadControllerRef = useRef<AbortController | null>(null);
   const previewControllerRef = useRef<AbortController | null>(null);
   const [zipProgress, setZipProgress] = useState(0);
@@ -56,6 +57,8 @@ export default function PdfToJpgPage() {
       previewControllerRef.current = null;
       zipControllerRef.current?.abort();
       zipControllerRef.current = null;
+      downloadControllerRef.current?.abort();
+      downloadControllerRef.current = null;
     };
   }, []);
 
@@ -181,62 +184,41 @@ export default function PdfToJpgPage() {
   async function downloadPage(page: RenderedPdfPage) {
     if (!file || operationRef.current) return;
     operationRef.current = true;
+    const controller = new AbortController();
+    downloadControllerRef.current = controller;
 
     try {
-      const outputPages =
-        await renderPdfPages(
-          file,
-          {
-            pageNumbers: [
-              page.pageNumber,
-            ],
-            scale: 2,
-            quality: 0.92,
-            format: "jpeg",
-            maxDimension:
-              3200,
-          },
-        );
+      const outputPages = await renderPdfPages(file, {
+        pageNumbers: [page.pageNumber],
+        scale: 2,
+        quality: 0.92,
+        format: "jpeg",
+        maxDimension: 3200,
+        signal: controller.signal,
+      });
+      throwIfPdfOperationCancelled(controller.signal);
 
-      const outputPage =
-        outputPages[0];
-
+      const outputPage = outputPages[0];
       if (!outputPage) {
-        throw new Error(
-          "The selected page could not be rendered.",
-        );
+        throw new Error("The selected page could not be rendered.");
       }
 
-      const imageBytes =
-        dataUrlToBytes(
-          outputPage.dataUrl,
-        );
+      const imageBytes = dataUrlToBytes(outputPage.dataUrl);
+      throwIfPdfOperationCancelled(controller.signal);
 
-      const fileName =
-        `kukureku-page-${page.pageNumber}.jpg`;
-
-      downloadFile(
-        imageBytes,
-        fileName,
-        "image/jpeg",
-      );
-
-      addRecentFile({
-        fileName,
-        toolName:
-          "PDF to JPG",
-      });
-
-      toast.success(
-        `Page ${page.pageNumber} downloaded.`,
-      );
+      const fileName = `kukureku-page-${page.pageNumber}.jpg`;
+      downloadFile(imageBytes, fileName, "image/jpeg");
+      addRecentFile({ fileName, toolName: "PDF to JPG" });
+      toast.success(`Page ${page.pageNumber} downloaded.`);
     } catch (error) {
+      if (controller.signal.aborted || error instanceof PdfOperationCancelledError || (error instanceof Error && error.name === "AbortError")) return;
       console.error(error);
-      toast.error(
-        `Page ${page.pageNumber} could not be rendered for download.`,
-      );
+      toast.error(`Page ${page.pageNumber} could not be rendered for download.`);
     } finally {
-      operationRef.current = false;
+      if (downloadControllerRef.current === controller) {
+        downloadControllerRef.current = null;
+        operationRef.current = false;
+      }
     }
   }
 
