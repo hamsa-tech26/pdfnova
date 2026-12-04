@@ -7,6 +7,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 
+const isVercelDeployment = process.env.VERCEL === "1";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -80,7 +82,7 @@ export default function RootLayout({
             duration={3000}
           />
         </ThemeProvider>
-        <Analytics />
+        {isVercelDeployment ? <Analytics /> : null}
       </body>
     </html>
   );
