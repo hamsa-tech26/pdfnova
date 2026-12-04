@@ -95,7 +95,8 @@
       "test/task297-abort-pending-pdfjs-page-acquisition": false,
       "test/task298-abort-during-page-callback": false,
       "fix/task299-pdf-to-jpg-load-preview-cancellation": false,
-      "fix/task300-pdf-to-jpg-zip-unmount-cancellation": false
+      "fix/task300-pdf-to-jpg-zip-unmount-cancellation": false,
+      "fix/task301-pdf-to-jpg-single-download-unmount-cancellation": false
     }
   }
 }
